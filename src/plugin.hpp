@@ -4,3 +4,4 @@
 
 extern rack::plugin::Plugin* pluginInstance;
 extern rack::plugin::Model* modelVagary;
+extern rack::plugin::Model* modelEl13;
