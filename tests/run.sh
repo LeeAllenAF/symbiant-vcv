@@ -6,10 +6,10 @@ cd "$(dirname "$0")/.."
 mkdir -p build
 CXX="${CXX:-g++}"
 FLAGS="-O2 -Wall -Wextra"
-$CXX $FLAGS -std=c++11 -c src/dsp/wander.cpp -o build/port.o
+$CXX $FLAGS -std=c++11 -c src/dsp/vagary.cpp -o build/port.o
 if [ -n "$1" ]; then
-    $CXX $FLAGS -std=c++20 -DORIGINAL -I"$1/src" tests/test_wander.cpp build/port.o "$1/src/dsp/wander.cpp" "$1/src/dsp/filter.cpp" -o build/test_wander
+    $CXX $FLAGS -std=c++20 -DORIGINAL -I"$1/src" tests/test_vagary.cpp build/port.o "$1/src/dsp/wander.cpp" "$1/src/dsp/filter.cpp" -o build/test_vagary
 else
-    $CXX $FLAGS -std=c++11 tests/test_wander.cpp build/port.o -o build/test_wander
+    $CXX $FLAGS -std=c++11 tests/test_vagary.cpp build/port.o -o build/test_vagary
 fi
-./build/test_wander
+./build/test_vagary

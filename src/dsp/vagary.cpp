@@ -1,6 +1,6 @@
-#include "wander.h"
+#include "vagary.h"
 
-namespace wander {
+namespace vagary {
 
 namespace {
 
@@ -15,7 +15,7 @@ const float kClosedGain = 0.4f;
 
 } // namespace
 
-void Wander::prepare(double sampleRate)
+void Vagary::prepare(double sampleRate)
 {
     sampleRate_ = sampleRate;
     level_.prepare(sampleRate);
@@ -32,7 +32,7 @@ void Wander::prepare(double sampleRate)
     reset();
 }
 
-void Wander::reset() noexcept
+void Vagary::reset() noexcept
 {
     level_.reset();
     for (auto& side : sides_)
@@ -48,7 +48,7 @@ void Wander::reset() noexcept
     isFresh_ = true;
 }
 
-void Wander::set(const Settings& s) noexcept
+void Vagary::set(const Settings& s) noexcept
 {
     if (s.smooth != settings_.smooth || secondsToGetThere_ == 0.0f)
     {
@@ -63,7 +63,7 @@ void Wander::set(const Settings& s) noexcept
     settings_ = s;
 }
 
-void Wander::look() noexcept
+void Vagary::look() noexcept
 {
     const float loudness = level_.loudness();
     const float touch = clampTo(settings_.touch, -1.0f, 1.0f);
@@ -94,7 +94,7 @@ void Wander::look() noexcept
     isFresh_ = false;
 }
 
-void Wander::process(float& left, float& right) noexcept
+void Vagary::process(float& left, float& right) noexcept
 {
     level_.process(left, right);
     if (--untilLook_ <= 0)
@@ -118,4 +118,4 @@ void Wander::process(float& left, float& right) noexcept
     }
 }
 
-} // namespace wander
+} // namespace vagary

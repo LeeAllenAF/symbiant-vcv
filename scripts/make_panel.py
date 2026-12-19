@@ -1,9 +1,9 @@
-"""Draws res/Wander.svg. Rack shows no text in an SVG, so every letter becomes a shape.
+"""Draws res/Vagary.svg. Rack shows no text in an SVG, so every letter becomes a shape.
 
     python scripts/make_panel.py [font.ttf]
 
 The letters are Nunito Bold (SIL Open Font License), which comes with Rack.
-Where the knobs and sockets go is in src/WanderModule.cpp too: change both.
+Where the knobs and sockets go is in src/VagaryModule.cpp too: change both.
 """
 import math
 import struct
@@ -173,7 +173,7 @@ def stray(x1, x2, y, size, shift):
 out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}mm" height="{HEIGHT}mm" viewBox="0 0 {WIDTH} {HEIGHT}">',
        rect(0, 0, WIDTH, HEIGHT, PLATE, round_=0),
        f'<rect x="0.15" y="0.15" width="{WIDTH - 0.3}" height="{HEIGHT - 0.3}" fill="none" stroke="{EDGE}" stroke-width="0.3"/>',
-       text("WANDER", WIDTH / 2, 10.2, 7.2, TEXT, 0.9)]
+       text("VAGARY", WIDTH / 2, 10.2, 7.2, TEXT, 0.9)]
 out.append(f'<path d="{stray(6, WIDTH - 6, 14.0, 1.5, 0.4)}" stroke="{CURVE}" stroke-width="0.35" fill="none"/>')
 out.append(f'<path d="{stray(6, WIDTH - 6, 14.0, 1.5, 1.7)}" stroke="{BRASS}" stroke-width="0.35" fill="none"/>')
 
@@ -195,6 +195,6 @@ logo = logo[logo.index("</title>") + len("</title>"):logo.rindex("</svg>")]
 size = 37.0 / 1320
 out.append(f'<g transform="translate({WIDTH / 2 - 18.5:.3f} {122.3 - 215 * size:.3f}) scale({size:.6f})">{logo}</g>')
 out.append("</svg>")
-target = ROOT / "res" / "Wander.svg"
+target = ROOT / "res" / "Vagary.svg"
 target.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
 print(target, target.stat().st_size, "bytes")

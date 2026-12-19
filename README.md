@@ -1,50 +1,103 @@
-# Wander
+# Vagary
 
-By **Symbiant**. A stereo effect for [VCV Rack 2](https://vcvrack.com): a pitch that never sits quite still. It strays to places picked at random,
-after waits of random length, so unlike a chorus it never comes round again. Alone it is an unsteady tape; beside the plain sound, a
-chorus. It also listens: how hard you play can decide how far it strays and how bright it sounds.
+**A pitch that never sits quite still.** A stereo, polyphonic effect for [VCV Rack 2](https://vcvrack.com), by Symbiant.
 
-It is the Wander of Junk Synth, and sounds the same sample for sample.
+<img src="docs/vagary.png" alt="The panel of Vagary: eight knobs, each with a CV input and a small knob for its amount" width="300" align="right">
 
-## The panel
+A chorus goes round and round, and after a while you hear the circle. Vagary has no circle. It sends the pitch to places picked at
+random, after waits of random length, and it never repeats.
 
-Every setting has a knob, a small knob for how much its CV does (from -100 % to 100 %, nothing in the middle), and a CV socket.
+- **Alone** it is a worn tape: from a faint unsteadiness to a cassette left in the sun.
+- **Beside the plain sound** it is a chorus that never comes round again.
+- **It listens to how you play.** Loud notes can stray while soft ones keep still, or the other way round, and a note can darken as it
+  fades.
+- **Every setting has a CV input**, with a knob for how much the CV does.
+- **Every voice strays by itself**, up to 16 of them. A chord moves like a group of players, not like one tape.
 
-| Setting | Does | One volt of CV, with the small knob fully up |
+## Start here
+
+1. Patch your voice, **after its VCA**, into **IN L**. One cable is enough: it feeds both sides.
+2. Patch **OUT L** and **OUT R** to your mixer.
+3. Right-click the panel, choose **Preset**, and try a few.
+4. Turn **DEPTH** for how far the pitch strays, and **MIX** to go from chorus to tape.
+
+<br clear="right">
+
+## The settings
+
+| Knob | What it does | Range |
 |---|---|---|
-| **RATE** | New places per second, on average: 0.1 to 12 Hz | an octave: twice as many |
-| **DEPTH** | How far it strays, at most about a semitone | 10 % |
-| **SMOOTH** | Down it jumps to the next place, up it drifts there slowly | 10 % |
-| **TOUCH** | Up: strays when played loud. Down: steady when loud, and strays as the notes fade | 20 %, of -100 to 100 |
-| **BLOOM** | How much the sound closes and softens as the notes fade | 10 % |
-| **WIDTH** | Down both sides stray together, up each on its own | 10 % |
-| **MIX** | Down the plain sound, up only the strayed one | 10 % |
-| **LEVEL** | How loud it comes out: -40 to 12 dB | 5.2 dB |
+| **RATE** | How often it picks a new place, on average | 0.1 to 12 Hz |
+| **DEPTH** | How far the pitch strays, at most about a semitone | 0 to 100 % |
+| **SMOOTH** | How it gets there. Down it jumps, up it drifts. Near the top you only hear it beside the plain sound, with MIX in the middle | 0 to 100 % |
+| **TOUCH** | Up: strays when you play loud. Down: steady when loud, and strays as the notes fade. In the middle it takes no notice | -100 to 100 % |
+| **BLOOM** | How much the sound darkens and softens as the notes fade | 0 to 100 % |
+| **WIDTH** | Down, both sides stray together. Up, each goes its own way | 0 to 100 % |
+| **MIX** | Down, only the plain sound. Up, only the strayed one | 0 to 100 % |
+| **LEVEL** | How loud it comes out | -40 to 12 dB |
 
-- **IN L** alone feeds both sides. Use both outputs to hear WIDTH.
-- **Polyphonic**: each channel of a cable strays by itself and listens to its own note. A CV cable may have a channel for each too.
-- TOUCH and BLOOM take +-5 V, what an ordinary oscillator gives, as full loudness. Put Wander after the VCA: before it there are no
-  notes to listen to.
+### CV
 
-## Building
+The socket under each knob takes its CV. The small knob between them sets how much the CV does, from -100 % to 100 %. It starts in the
+middle, where the CV does **nothing**: turn it first.
 
-For Windows, from Debian or Ubuntu, which may be in WSL:
+With the small knob fully up:
 
-1. `sudo apt install make jq zstd g++-mingw-w64-x86-64-posix`
-2. Unpack the [Rack SDK](https://vcvrack.com/downloads/) for Windows into `tools/`, so that there is a `tools/Rack-SDK`.
-3. `sh scripts/build.sh`
+- **RATE** doubles with each volt.
+- **All the others** go through their whole range in 10 V. For LEVEL that is 5.2 dB a volt.
 
-Put the `.vcvplugin` file from `dist/` into `%LOCALAPPDATA%\Rack2\plugins-win-x64` and start Rack again. On Linux and macOS,
-`make dist RACK_DIR=<the SDK>` should do; nobody has tried yet.
+### Inputs and outputs
 
-`python scripts/make_panel.py` draws the panel again.
+| Socket | |
+|---|---|
+| **IN L** | The left side, or a mono sound: it feeds both sides while IN R is empty |
+| **IN R** | The right side |
+| **OUT L, OUT R** | With a mono sound, take both to hear WIDTH |
 
-## Testing
+**Bypass**, in the right-click menu, lets the sound through untouched.
 
-- `sh tests/run.sh` checks the sound, without Rack. `sh tests/run.sh ../junk-synth` also compares it with the original.
-- `sh tests/run_module.sh`, from Git Bash, loads the finished plugin as Rack does and tries every CV socket.
+## Presets
+
+Right-click the panel and choose **Preset**. A preset sets the eight large knobs and leaves your CV amounts as they are.
+
+| Preset | |
+|---|---|
+| **Worn tape** | A little unsteady, like a tape that has been played often |
+| **Broken cassette** | It jumps, it warbles, it dulls |
+| **Endless chorus** | Wide and bright, and never comes round |
+| **Slow tides** | Very slow and deep, for pads |
+| **Fading memory** | Steady when you strike, then it strays and darkens as the note dies |
+| **Lean in** | Keeps still for soft notes, and bends when you play hard |
+| **Soft touch** | Hardly any straying: each note simply closes as it fades |
+| **Nervous strings** | Fast and restless |
+
+## Things to try
+
+- **An envelope into DEPTH**, so that each note starts in tune and then loses its way.
+- **Velocity into TOUCH or BLOOM**, so that your hands decide.
+- **A slow LFO or a random voltage into RATE**: restless for a while, then calm.
+- **A polyphonic CV into DEPTH**, so that only some notes of the chord stray.
+
+## Good to know
+
+- **Put it after the VCA.** TOUCH and BLOOM listen to the loudness of the notes, and before the VCA there is nothing to hear: an
+  oscillator is always equally loud. They take +-5 V as full loudness.
+- **Polyphonic in means polyphonic out.** Mix each output down, for example with VCV Sum, before an audio module.
+- **The sound comes out about 12 ms late**, as with any chorus or tape effect. With MIX all the way down it is not late at all.
+- **In mono**, the two sides partly cancel each other while they are apart. Turn WIDTH down if you take one output, or add them up.
+
+## Getting it
+
+Vagary is not in the VCV Library yet. Until it is, build it yourself: [DEVELOPING.md](DEVELOPING.md) says how.
+
+## Something wrong, or an idea?
+
+[Open an issue](https://github.com/LeeAllenAF/symbiant-vcv/issues). Say which version of Rack you have and on what system, and if you can,
+add a small patch that shows it.
 
 ## Licence
 
-AGPL-3.0, like Junk Synth: see [LICENSE](LICENSE). The letters on the panel are drawn from Nunito, under the SIL Open Font License. The Symbiant name
-and logo are not part of that: a changed version of your own needs a name and a mark of its own.
+Free and open source, under the [AGPL-3.0](LICENSE). The letters on the panel are drawn from Nunito, under the SIL Open Font License.
+The Symbiant name and logo are not part of that: a changed version of your own needs a name and a mark of its own.
+
+Vagary was first an effect in Junk Synth, called Wander, and sounds the same here, sample for sample.

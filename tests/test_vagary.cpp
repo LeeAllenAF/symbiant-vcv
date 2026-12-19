@@ -1,6 +1,6 @@
-// What Wander promises, checked without Rack: see "Testing" in the README.
+// What Vagary promises, checked without Rack: see "Testing" in the README.
 // Built with ORIGINAL, it also checks that it sounds like the Wander of Junk Synth, sample for sample.
-#include "../src/dsp/wander.h"
+#include "../src/dsp/vagary.h"
 
 #ifdef ORIGINAL
 #include "dsp/wander.h"
@@ -10,7 +10,7 @@
 #include <cstdio>
 #include <vector>
 
-using wander::Wander;
+using vagary::Vagary;
 
 namespace {
 
@@ -26,9 +26,9 @@ const double kPi = 3.14159265358979323846;
 
 float tone(double hz, int i, float level, double rate) { return level * static_cast<float>(std::sin(2.0 * kPi * hz * i / rate)); }
 
-Wander::Settings make(float rate, float depth, float smooth, float touch, float bloom, float width, float mix = 1.0f, float level = 0.0f)
+Vagary::Settings make(float rate, float depth, float smooth, float touch, float bloom, float width, float mix = 1.0f, float level = 0.0f)
 {
-    Wander::Settings s;
+    Vagary::Settings s;
     s.rateHz = rate;
     s.depth = depth;
     s.smooth = smooth;
@@ -45,9 +45,9 @@ struct Sound
     std::vector<float> left, right;
 };
 
-Sound through(const Wander::Settings& settings, int samples, double hz, float level, double rate = 48000.0)
+Sound through(const Vagary::Settings& settings, int samples, double hz, float level, double rate = 48000.0)
 {
-    Wander w;
+    Vagary w;
     w.set(settings);
     w.prepare(rate);
     Sound out;
@@ -107,7 +107,7 @@ int main()
 #ifdef ORIGINAL
     {
         // The first of each gets the same row of random numbers.
-        Wander port;
+        Vagary port;
         junk::dsp::Wander original;
         port.prepare(48000.0);
         original.prepare(48000.0);
@@ -176,7 +176,7 @@ int main()
     }
 
     {
-        Wander w[16];
+        Vagary w[16];
         for (auto& one : w)
             one.prepare(48000.0);
         const auto began = std::chrono::steady_clock::now();
@@ -184,7 +184,7 @@ int main()
         for (int i = 0; i < 48000 * 4; ++i)
             for (auto& one : w)
             {
-                if (i % Wander::kLookEvery == 0)
+                if (i % Vagary::kLookEvery == 0)
                     one.set(make(1.5f, 0.4f, 0.4f + 0.1f * static_cast<float>(i % 32 == 0), 0.0f, 0.35f, 0.6f, 0.6f));
                 float l = 0.1f * static_cast<float>(i % 100) / 100.0f, r = l;
                 one.process(l, r);

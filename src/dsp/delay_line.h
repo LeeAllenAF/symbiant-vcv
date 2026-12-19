@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace wander {
+namespace vagary {
 
 // Circular buffer read at any fractional delay. Allocate with prepare(), never while
 // sound is made; everything else is real-time safe.
@@ -52,4 +52,4 @@ private:
     std::size_t write_ = 0;
 };
 
-} // namespace wander
+} // namespace vagary

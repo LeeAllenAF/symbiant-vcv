@@ -3,4 +3,4 @@
 #include <rack.hpp>
 
 extern rack::plugin::Plugin* pluginInstance;
-extern rack::plugin::Model* modelWander;
+extern rack::plugin::Model* modelVagary;

@@ -5,8 +5,8 @@
 #include <cmath>
 #include <cstdint>
 
-// The small parts Wander is built from, as they are in Junk Synth.
-namespace wander {
+// The small parts Vagary is built from, as they are in the Wander of Junk Synth.
+namespace vagary {
 
 inline float clampTo(float x, float lowest, float highest) noexcept { return std::min(std::max(x, lowest), highest); }
 
@@ -143,4 +143,4 @@ private:
     float value_ = 0.0f, target_ = 0.0f, step_ = 1.0f;
 };
 
-} // namespace wander
+} // namespace vagary

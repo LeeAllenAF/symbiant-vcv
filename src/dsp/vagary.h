@@ -5,14 +5,14 @@
 
 #include <array>
 
-namespace wander {
+namespace vagary {
 
 // A pitch that never sits quite still. A short delay strays to places picked at random, after
 // waits of random length, so unlike a chorus it never comes round again. How hard the notes are
 // played decides how far it strays and how bright it sounds.
 //
 // Full scale is +-1, for both sides.
-class Wander
+class Vagary
 {
 public:
     struct Settings
@@ -58,4 +58,4 @@ private:
     bool isFresh_ = true;
 };
 
-} // namespace wander
+} // namespace vagary

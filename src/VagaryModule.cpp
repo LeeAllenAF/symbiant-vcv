@@ -1,6 +1,6 @@
 #include "plugin.hpp"
 
-#include "dsp/wander.h"
+#include "dsp/vagary.h"
 
 #include <array>
 
@@ -42,13 +42,13 @@ float finiteOrZero(float x) { return std::isfinite(x) ? x : 0.0f; }
 
 } // namespace
 
-struct WanderModule : Module
+struct VagaryModule : Module
 {
-    std::array<wander::Wander, PORT_MAX_CHANNELS> voices; // each channel of a cable strays by itself
+    std::array<vagary::Vagary, PORT_MAX_CHANNELS> voices; // each channel of a cable strays by itself
     int playing = 0;
     int untilSet = 0;
 
-    WanderModule()
+    VagaryModule()
     {
         config(kNumParams, NUM_INPUTS, NUM_OUTPUTS, 0);
         for (int i = 0; i < NUM_SETTINGS; ++i)
@@ -106,9 +106,9 @@ struct WanderModule : Module
         return clamp(value, r.lowest, r.highest);
     }
 
-    wander::Wander::Settings settingsOf(int channel)
+    vagary::Vagary::Settings settingsOf(int channel)
     {
-        wander::Wander::Settings s;
+        vagary::Vagary::Settings s;
         s.rateHz = std::pow(2.0f, valueOf(RATE, channel));
         s.depth = valueOf(DEPTH, channel);
         s.smooth = valueOf(SMOOTH, channel);
@@ -125,7 +125,7 @@ struct WanderModule : Module
         const int channels = std::max(1, std::max(inputs[LEFT_INPUT].getChannels(), inputs[RIGHT_INPUT].getChannels()));
         const bool isSetting = --untilSet <= 0;
         if (isSetting)
-            untilSet = wander::Wander::kLookEvery;
+            untilSet = vagary::Vagary::kLookEvery;
         outputs[LEFT_OUTPUT].setChannels(channels);
         outputs[RIGHT_OUTPUT].setChannels(channels);
 
@@ -159,12 +159,12 @@ struct WanderModule : Module
     }
 };
 
-struct WanderWidget : ModuleWidget
+struct VagaryWidget : ModuleWidget
 {
-    explicit WanderWidget(WanderModule* module)
+    explicit VagaryWidget(VagaryModule* module)
     {
         setModule(module);
-        setPanel(createPanel(asset::plugin(pluginInstance, "res/Wander.svg")));
+        setPanel(createPanel(asset::plugin(pluginInstance, "res/Vagary.svg")));
 
         addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
         addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
@@ -187,4 +187,4 @@ struct WanderWidget : ModuleWidget
     }
 };
 
-Model* modelWander = createModel<WanderModule, WanderWidget>("Wander");
+Model* modelVagary = createModel<VagaryModule, VagaryWidget>("Vagary");

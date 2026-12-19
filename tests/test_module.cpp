@@ -103,20 +103,8 @@ static double apart(const std::vector<float>& a, const std::vector<float>& b)
     return most;
 }
 
-int main()
+static void trySockets(plugin::Model* model)
 {
-    HMODULE dll = LoadLibraryA("plugin.dll");
-    if (!dll)
-    {
-        std::printf("plugin.dll does not load: error %lu\n", GetLastError());
-        return 1;
-    }
-    auto init = reinterpret_cast<void (*)(plugin::Plugin*)>(reinterpret_cast<void*>(GetProcAddress(dll, "init")));
-    plugin::Plugin plugin;
-    init(&plugin);
-    check(plugin.models.size() == 1 && plugin.models.front()->slug == "Wander", "the plugin has the module Wander");
-    plugin::Model* model = plugin.models.front();
-
     // Plays the same thing with the amount at zero, and with it up.
     const auto both = [&](int setting, float volts, float seconds, float hz, float level, std::function<void(Rig&)> prepare, std::function<double(const Sound&)> measure) {
         double found[2];
@@ -184,6 +172,74 @@ int main()
         r.set(DEPTH, 0.0f);
         const auto s = r.play(1.0f, 440.0f, 5.0f);
         check(std::fabs(rms(s.left) / rms(s.in) - 1.0) < 0.02, "another sample rate: as loud as before", rate, rms(s.left) / rms(s.in));
+    }
+}
+
+// Without arguments it tries the sockets; with the names of presets it tries those.
+int main(int argc, char** argv)
+{
+    HMODULE dll = LoadLibraryA("plugin.dll");
+    if (!dll)
+    {
+        std::printf("plugin.dll does not load: error %lu\n", GetLastError());
+        return 1;
+    }
+    auto init = reinterpret_cast<void (*)(plugin::Plugin*)>(reinterpret_cast<void*>(GetProcAddress(dll, "init")));
+    plugin::Plugin plugin;
+    init(&plugin);
+    check(plugin.models.size() == 1 && plugin.models.front()->slug == "Vagary", "the plugin has the module Vagary");
+    plugin::Model* model = plugin.models.front();
+
+    if (argc == 1)
+        trySockets(model);
+
+    // The presets: none may be broken, or much louder or softer than the sound that goes in.
+    for (int i = 1; i < argc; ++i)
+    {
+        std::printf("\n%s\n", argv[i]);
+        json_error_t error;
+        json_t* root = json_load_file(argv[i], 0, &error);
+        check(root != NULL, "can be read");
+        if (!root)
+            continue;
+        check(std::string(json_string_value(json_object_get(root, "plugin"))) == "Symbiant"
+                  && std::string(json_string_value(json_object_get(root, "model"))) == model->slug, "is for this module");
+        Rig r(model);
+        size_t index;
+        json_t* param;
+        json_array_foreach(json_object_get(root, "params"), index, param)
+            r.set(json_integer_value(json_object_get(param, "id")), json_number_value(json_object_get(param, "value")));
+        json_decref(root);
+        bool isInside = true;
+        for (int p = 0; p < 8; ++p)
+        {
+            const float value = r.m->params[p].getValue();
+            isInside = isInside && value >= r.m->paramQuantities[p]->minValue && value <= r.m->paramQuantities[p]->maxValue;
+        }
+        check(isInside, "every setting is within its knob");
+        const double hz[3] = { 110.0, 164.81, 261.63 };
+        double in = 0.0, out = 0.0, peak = 0.0;
+        for (auto& port : r.m->outputs)
+            port.channels = 1;
+        engine::Module::ProcessArgs args;
+        args.sampleRate = 48000.0f;
+        for (int n = 0; n < 48000 * 12; ++n) // a chord every second, some loud and some soft
+        {
+            const double t = n / 48000.0, since = t - std::floor(t), level = static_cast<int>(t) % 3 == 2 ? 1.0 : 4.0;
+            double x = 0.0;
+            for (double f : hz)
+                for (int k = 1; k <= 8; ++k)
+                    x += std::sin(2.0 * M_PI * f * k * t) / k / 3.0;
+            x *= level * std::min(1.0, since * 200.0) * std::exp(-2.5 * since);
+            r.m->inputs[LEFT].voltages[0] = x;
+            r.m->process(args);
+            const double l = r.m->outputs[0].voltages[0], right = r.m->outputs[1].voltages[0];
+            in += x * x;
+            out += 0.5 * (l * l + right * right);
+            peak = std::max(peak, std::max(std::fabs(l), std::fabs(right)));
+        }
+        const double db = 10.0 * std::log10(out / in);
+        check(std::fabs(db) < 2.0 && peak < 10.0, "is about as loud as what goes in: dB, highest volt", db, peak);
     }
 
     std::printf(failures ? "\n%d failed.\n" : "\nAll is well.\n", failures);
