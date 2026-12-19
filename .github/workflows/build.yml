@@ -1,0 +1,77 @@
+# Builds the plugin for every system Rack runs on, and tests the sound. The finished plugins
+# are at the foot of each run's page, under Artifacts.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SDK_VERSION: 2.6.6
+
+jobs:
+  build:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # one system that fails should not hide how the others do
+      matrix:
+        include:
+          - { system: win-x64, runner: ubuntu-latest, packages: g++-mingw-w64-x86-64-posix, binary: plugin.dll, is: "PE32\\+.*x86-64" }
+          - { system: lin-x64, runner: ubuntu-latest, packages: "", binary: plugin.so, is: "ELF 64-bit.*x86-64" }
+          - { system: mac-x64, runner: macos-latest, cross: x86_64-apple-darwin, binary: plugin.dylib, is: "Mach-O 64-bit.*x86_64" }
+          - { system: mac-arm64, runner: macos-latest, binary: plugin.dylib, is: "Mach-O 64-bit.*arm64" }
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends jq zstd ${{ matrix.packages }}
+
+      - name: Install the tools (Mac)
+        if: runner.os == 'macOS'
+        run: for tool in jq zstd; do command -v $tool || brew install $tool; done
+
+      - name: Fetch the Rack SDK
+        run: |
+          mkdir -p tools
+          curl -sSfL --retry 3 "https://vcvrack.com/downloads/Rack-SDK-$SDK_VERSION-${{ matrix.system }}.zip" -o tools/sdk.zip
+          unzip -q tools/sdk.zip -d tools
+
+      - name: Build
+        env:
+          CROSS: ${{ matrix.cross }}
+        run: |
+          case "${{ matrix.system }}" in
+            win-x64) sh scripts/build.sh ;;
+            *) make -j4 dist ${CROSS:+CROSS_COMPILE=$CROSS} ;;
+          esac
+
+      - name: Check what was built
+        run: |
+          file "dist/Symbiant/${{ matrix.binary }}"
+          file "dist/Symbiant/${{ matrix.binary }}" | grep -qE '${{ matrix.is }}'
+          ls dist/*-${{ matrix.system }}.vcvplugin
+          test "$(ls dist/Symbiant/presets/Vagary/*.vcvm | wc -l)" -eq "$(ls presets/Vagary/*.vcvm | wc -l)"
+          test -f dist/Symbiant/res/Vagary.svg
+
+      - name: Test the sound
+        if: matrix.system == 'lin-x64' || matrix.system == 'mac-arm64'
+        run: CXX=c++ sh tests/run.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Symbiant-${{ matrix.system }}
+          path: dist/*.vcvplugin
+          if-no-files-found: error
