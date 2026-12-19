@@ -1,0 +1,23 @@
+{
+  "slug": "Wander",
+  "name": "Wander",
+  "version": "2.0.0",
+  "license": "AGPL-3.0-only",
+  "brand": "Junk Synth",
+  "author": "Lee Allen",
+  "authorEmail": "",
+  "authorUrl": "",
+  "pluginUrl": "",
+  "manualUrl": "",
+  "sourceUrl": "",
+  "donateUrl": "",
+  "changelogUrl": "",
+  "modules": [
+    {
+      "slug": "Wander",
+      "name": "Wander",
+      "description": "A pitch that never sits quite still: strays at random like worn tape, never repeats, and answers to how you play",
+      "tags": ["Effect", "Chorus", "Vibrato", "Random", "Polyphonic"]
+    }
+  ]
+}

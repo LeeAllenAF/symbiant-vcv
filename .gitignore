@@ -1,0 +1,10 @@
+/build/
+/dist/
+/dep/
+/plugin.dll
+/plugin.so
+/plugin.dylib
+/plugin.dll.a
+/tools/
+__pycache__/
+.vscode/
