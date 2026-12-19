@@ -35,7 +35,11 @@ make dist
 The plugin comes to `dist/Symbiant-<version>-<system>.vcvplugin`. Put it into the `plugins-<system>` folder in Rack's user folder (in
 Rack: Help, Open user folder) and start Rack again. `make install` does the same.
 
-So far it has only been built whole for Windows. For Linux the sources compile; macOS is untried.
+**GitHub builds it too**, for Windows, Linux and both kinds of Mac, with every push to `main`, every version tag and every pull
+request, and tests the sound on Linux and Mac. The finished plugins are under Artifacts, at the foot of each run in
+[Actions](https://github.com/LeeAllenAF/symbiant-vcv/actions). What it does is in `.github/workflows/build.yml`.
+
+Only the Windows plugin has been tried in Rack so far.
 
 ## Testing
 
@@ -59,7 +63,7 @@ For a picture of the panel, close Rack and run it with `-t 2`: it saves one of e
 
 1. Raise `version` in `plugin.json` (the first number is that of Rack: 2), and say what changed in `CHANGELOG.md`.
 2. Build, run all the tests, and try it in Rack.
-3. Commit, tag it `v<version>`, and push both.
+3. Commit, tag it `v<version>`, and push both. Wait until GitHub has built it for every system.
 4. **The first time**, open an issue in [VCVRack/library](https://github.com/VCVRack/library/issues) with the plugin's slug, `Symbiant`,
    as its title, and the address of this repo, the version and the full commit hash in it. **After that**, write the new version and
    hash as a comment in the same issue.
