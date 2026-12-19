@@ -10,12 +10,13 @@ import struct
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
 FONT = sys.argv[1] if len(sys.argv) > 1 else "C:/Program Files/VCV/Rack2Free/res/fonts/Nunito-Bold.ttf"
 WIDTH, HEIGHT = 60.96, 128.5  # 12 HP
 COLUMNS = (9.48, 23.48, 37.48, 51.48)
 
 # The colours of Junk Synth
-PLATE, EDGE, BRASS, TEXT, QUIET, WELL, CURVE = "#2b2a28", "#5c574e", "#bf984e", "#ece5d5", "#a69f8f", "#070b0b", "#3aa7b5"
+PLATE, EDGE, BRASS, TEXT, WELL, CURVE = "#2b2a28", "#5c574e", "#bf984e", "#ece5d5", "#070b0b", "#3aa7b5"
 
 
 class Font:
@@ -187,8 +188,13 @@ out.append(rect(3.0, 98.0, 27.0, 18.0, PLATE, EDGE))
 out.append(rect(31.0, 98.0, 27.0, 18.0, WELL, BRASS))
 for name, x in zip(("IN L", "IN R", "OUT L", "OUT R"), COLUMNS):
     out.append(text(name, x, 103.0, 2.9, TEXT, 0.05))
-out.append(text("JUNK SYNTH", WIDTH / 2, 124.0, 3.0, QUIET, 0.5))
+
+# The logo exactly as it was drawn, only smaller: 1320 by 430 in its own file
+logo = (ROOT / "art" / "symbiant-horizontal-primary.svg").read_text(encoding="utf-8")
+logo = logo[logo.index("</title>") + len("</title>"):logo.rindex("</svg>")]
+size = 37.0 / 1320
+out.append(f'<g transform="translate({WIDTH / 2 - 18.5:.3f} {122.3 - 215 * size:.3f}) scale({size:.6f})">{logo}</g>')
 out.append("</svg>")
-target = Path(__file__).resolve().parent.parent / "res" / "Wander.svg"
+target = ROOT / "res" / "Wander.svg"
 target.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
 print(target, target.stat().st_size, "bytes")

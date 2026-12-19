@@ -1,6 +1,6 @@
 # Wander
 
-A stereo effect for [VCV Rack 2](https://vcvrack.com): a pitch that never sits quite still. It strays to places picked at random,
+By **Symbiant**. A stereo effect for [VCV Rack 2](https://vcvrack.com): a pitch that never sits quite still. It strays to places picked at random,
 after waits of random length, so unlike a chorus it never comes round again. Alone it is an unsteady tape; beside the plain sound, a
 chorus. It also listens: how hard you play can decide how far it strays and how bright it sounds.
 
@@ -46,4 +46,5 @@ Put the `.vcvplugin` file from `dist/` into `%LOCALAPPDATA%\Rack2\plugins-win-x6
 
 ## Licence
 
-AGPL-3.0, like Junk Synth: see [LICENSE](LICENSE). The letters on the panel are drawn from Nunito, under the SIL Open Font License.
+AGPL-3.0, like Junk Synth: see [LICENSE](LICENSE). The letters on the panel are drawn from Nunito, under the SIL Open Font License. The Symbiant name
+and logo are not part of that: a changed version of your own needs a name and a mark of its own.
