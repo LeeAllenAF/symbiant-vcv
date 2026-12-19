@@ -1,0 +1,258 @@
+"""Tries EL13 in a Rack of its own, with no sound: a temporary folder, and a patch without audio or MIDI.
+
+    sh tests/run_el13.sh <temporary folder>
+
+Needs the trial build, in which a request can press the buttons on the panel. The plugin that people get has no such request.
+Close your own Rack first: Windows runs only one.
+"""
+import http.client
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+USER = Path(sys.argv[1]).resolve()
+RACK = os.environ.get("RACK", "C:/Program Files/VCV/Rack2Free")
+PORT = 5899
+plugins = USER / "plugins-win-x64"
+for old in (plugins / "Symbiant", USER / "autosave"):
+    shutil.rmtree(old, ignore_errors=True)
+plugins.mkdir(parents=True, exist_ok=True)
+(USER / "log.txt").unlink(missing_ok=True)  # or Rack asks about the last crash, and waits
+shutil.copytree(HERE / "build/trial/Symbiant", plugins / "Symbiant")
+if not (plugins / "Fundamental").exists():
+    shutil.copytree(Path(os.environ["LOCALAPPDATA"]) / "Rack2/plugins-win-x64/Fundamental", plugins / "Fundamental")
+
+
+def module(id, plugin, model, hp, **more):
+    return {"id": id, "plugin": plugin, "model": model, "version": "2.0.0", "params": [], "pos": [hp, 0], **more}
+
+
+F = "Fundamental"
+patch = {"version": "2.6.6", "modules": [
+    module(1, "Symbiant", "EL13", 0, params=[{"id": 0, "value": 2.0}], data={"open": True, "handsOff": [4]}),
+    module(2, F, "VCO", 20, params=[{"id": 2, "value": 7.0}]), module(3, F, "Scope", 40), module(4, F, "ADSR", 60), module(5, F, "SEQ3", 80)],
+    "cables": [{"id": 9, "outputModuleId": 2, "outputId": 0, "inputModuleId": 3, "inputId": 0, "color": "#ffffff"}]}
+(USER / "try.vcv").write_text(json.dumps(patch))
+
+failures, times = 0, []
+
+
+def check(is_right, what, found=""):
+    global failures
+    failures += not is_right
+    print("ok  " if is_right else "FAIL", what, found, flush=True)
+
+
+def send(method, path, body=None, headers=None):
+    c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=70)
+    try:
+        c.request(method, path, body, {"Content-Type": "application/json", **(headers or {})})
+        r = c.getresponse()
+        return r.status, r.read().decode()
+    finally:
+        c.close()
+
+
+def ask(tool, **arguments):
+    began = time.time()
+    body = send("POST", "/tool/" + tool, json.dumps(arguments))[1]
+    times.append(time.time() - began)
+    return json.loads(body)
+
+
+def press(button, **more):
+    return ask("press", button=button, **more)
+
+
+def code(answer):
+    return answer.get("error", {}).get("code")
+
+
+def now():
+    """The patch as it is: modules by id with all they hold, and cables."""
+    a = ask("look")
+    modules = {}
+    for m in ask("look", modules=[m["id"] for m in a["modules"] if m["id"] != "#1"], state=True)["modules"]:
+        m.pop("selected", None)
+        m["knobs"] = {k: round(v["value"], 5) for k, v in m["knobs"].items()}
+        modules[m["id"]] = m
+    return {"modules": modules, "cables": sorted(json.dumps(c, sort_keys=True) for c in a["cables"])}
+
+
+def wires(*all):
+    return [dict(zip(("from", "to", "kind", "if_taken"), c)) for c in all]
+
+
+def new(name, model, plugin=F, **knobs):
+    return {"as": name, "plugin": plugin, "model": model, "set": {k.replace("_", " "): v for k, v in knobs.items()}}
+
+
+VOICE = dict(title="a soft voice",
+             modules=[new("out", "Scope"), new("amp", "VCA-1"), new("env", "ADSR", Attack=0.1, Release=0.7), new("tone", "VCF", cutoff_frequency=0.6),
+                      new("osc", "VCO", Frequency=-12), new("seq", "SEQ3"), new("move", "Vagary", "Symbiant", Depth=0.5)],
+             cables=wires(("seq.CV 1", "osc.1V/octave pitch", "pitch"), ("seq.Trigger", "env.Gate", "timing"), ("osc.Triangle", "tone.Audio", "audio"),
+                          ("tone.Lowpass filter", "amp.Channel", "audio"), ("env.Envelope", "amp.CV", "control"), ("amp.Channel", "move.Left / mono", "audio"),
+                          ("move.Left", "out.Ch 1", "audio")))
+
+rack = subprocess.Popen([RACK + "/Rack.exe", "-u", str(USER), str(USER / "try.vcv")], cwd=USER, env=dict(os.environ, EL13_PORT=str(PORT)),
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    for _ in range(200):
+        try:
+            send("GET", "/")
+            break
+        except OSError:
+            time.sleep(0.1)
+    start = now()
+    check(len(start["modules"]) == 4 and len(start["cables"]) == 1, "EL13 answers, and sees the patch")
+
+    print("\n-- who may ask --")
+    check(send("POST", "/tool/look", "{}", {"Origin": "https://example.com"})[0] == 403, "a web page is turned away")
+    check(send("POST", "/tool/look", "{}", {"Host": "example.com:5899"})[0] == 403, "and one that pretends to be this computer")
+    check(send("GET", "/nothing")[0] == 404 and send("GET", "/mcp")[0] == 405, "wrong addresses are answered so")
+    check(send("POST", "/tool/look", "{not json")[0] == 400 and ask("look")["mode"] == "build", "broken JSON does no harm")
+
+    print("\n-- as Claude speaks --")
+
+    def rpc(method, params=None, **headers):
+        status, body = send("POST", "/mcp", json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}), {k.replace("_", "-"): v for k, v in headers.items()})
+        return status, json.loads(body)
+
+    hello = rpc("initialize", {"protocolVersion": "2025-06-18", "clientInfo": {"name": "trial"}, "capabilities": {}})[1]["result"]
+    check(hello["protocolVersion"] == "2025-06-18" and "look first" in hello["instructions"], "it greets the older kind")
+    check(send("POST", "/mcp", json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}))[0] == 202, "a notification is accepted")
+    tools = rpc("tools/list")[1]["result"]["tools"]
+    check([t["name"] for t in tools] == ["look", "find_modules", "describe_module", "apply", "decision", "take_back"], "six tools are listed")
+    called = rpc("tools/call", {"name": "find_modules", "arguments": {"words": "worn tape chorus"}})[1]["result"]
+    check(not called["isError"] and json.loads(called["content"][0]["text"])["modules"][0]["model"] == "Vagary", "a tool is called: the worn tape chorus it finds is Vagary")
+    check(rpc("tools/call", {"name": "apply", "arguments": {"title": "x"}})[1]["result"]["isError"], "a refusal is an error the agent can read")
+    newest = "2026-07-28"
+    meta = {"_meta": {"io.modelcontextprotocol/protocolVersion": newest, "io.modelcontextprotocol/clientCapabilities": {}}}
+    status, body = rpc("tools/list", meta, MCP_Protocol_Version=newest, Mcp_Method="tools/list")
+    check(status == 200 and body["result"]["resultType"] == "complete", "it speaks the newer kind too")
+    check(rpc("tools/list", meta, MCP_Protocol_Version=newest, Mcp_Method="ping")[0] == 400, "and notices headers that do not match")
+
+    print("\n-- what is refused changes nothing --")
+    for what, wanted, request in (
+            ("a knob that is not there", "no-such-name", dict(VOICE, modules=VOICE["modules"][:-1] + [new("move", "Vagary", "Symbiant", Wobble=1)])),
+            ("a value out of range", "out-of-range", dict(VOICE, modules=VOICE["modules"][:-1] + [new("move", "Vagary", "Symbiant", Depth=5)])),
+            ("a socket that is not there", "no-such-name", dict(VOICE, cables=VOICE["cables"] + wires(("osc.Sine", "out.Nowhere", "audio")))),
+            ("a module nobody has", "no-such-module", dict(VOICE, modules=VOICE["modules"] + [new("x", "Nothing", "Nobody")])),
+            ("a misspelt word", "bad-request", dict(VOICE, cabels=[])),
+            ("a knob of what is hands off", "hands-off", dict(title="x", set=[{"module": "#4", "knobs": {"Attack": 0.1}}])),
+            ("a cable into what is hands off", "hands-off", dict(title="x", cables=wires(("#2.Square", "#4.Gate", "timing")))),
+            ("taking out what is hands off", "hands-off", dict(title="x", remove=["#4"])),
+            ("turning EL13's own switch", "hands-off", dict(title="x", set=[{"module": "#1", "knobs": {"Mode": 2}}])),
+            ("a socket that is taken", "taken", dict(title="x", cables=wires(("#2.Square", "#3.Ch 1", "audio"))))):
+        answer = ask("apply", **request)
+        check(code(answer) == wanted and now() == start, what + ":", str(answer.get("error", answer))[:150])
+    check(ask("apply", title="listening", modules=[new("s", "Scope")], cables=wires(("#4.Envelope", "s.Ch 1", "control"))).get("state") == "done"
+          and ask("take_back").get("took_back") == "listening" and now() == start, "listening to what is hands off is allowed")
+
+    print("\n-- a whole idea --")
+    answer = ask("apply", **VOICE)
+    check(answer.get("state") == "done", "the voice is built:", answer.get("did", answer))
+    ids, built = answer["ids"], now()
+    names = {v: k for k, v in ids.items()}
+    placed = sorted((m for m in built["modules"].values() if m["id"] in names), key=lambda m: m["hp"])
+    print("     ", " ".join(f'{names[m["id"]]}@{m["hp"]:g}' for m in placed))
+    order = [names[m["id"]] for m in placed]
+    check({m["row"] for m in placed} == {1} and all(abs(a["hp"] + a["wide"] - b["hp"]) < 0.01 for a, b in zip(placed, placed[1:])), "in one free row, side by side")
+    check(all(order.index(c["from"].split(".")[0]) < order.index(c["to"].split(".")[0]) for c in VOICE["cables"]), "every cable runs from left to right")
+    check({json.loads(c).get("kind") for c in built["cables"]} == {None, "audio", "timing", "pitch", "control"}, "each kind of cable has its colour")
+    check(press("undo")["undone"] == "EL13: a soft voice" and now() == start, "one Ctrl+Z takes all of it away")
+    press("redo")
+    check(now() == built, "one Ctrl+Y brings all of it back, the same")
+    for _ in range(10):
+        press("undo")
+        press("redo")
+    check(now() == built, "and ten times more")
+
+    print("\n-- changing what is there --")
+    gates = [1, 0, 1, 0, 1, 1, 0, 1]
+    tone, osc, amp, move, out = (ids[k] for k in ("tone", "osc", "amp", "move", "out"))
+    answer = ask("apply", title="a darker one", set=[{"module": tone, "knobs": {"Cutoff frequency": 0.3, "Resonance": 0.2}}, {"module": "#2", "knobs": {"Frequency": 0}}],
+                 state=[{"module": "#5", "state": {"gates": gates}}], bypass=[{"module": move, "on": True}], remove=["#3"], unplug=[{"to": amp + ".CV"}],
+                 cables=wires((osc + ".Sine", tone + ".Audio", "audio", "replace"), (osc + ".Square", out + ".Ch 1", "audio", "add")))
+    check(answer.get("state") == "done", "everything at once:", answer.get("did", answer))
+    changed = now()
+    check("#3" not in changed["modules"] and changed["modules"]["#5"]["state"]["gates"] == gates and changed["modules"][move].get("bypassed")
+          and changed["modules"][tone]["knobs"]["Cutoff frequency"] == 0.3, "all of it is so")
+    press("undo")
+    check(now() == built, "one Ctrl+Z takes back all of that")
+    press("redo")
+    check(now() == changed, "and one Ctrl+Y does it again")
+
+    print("\n-- take back keeps what the player did since --")
+    press("player turns", module=tone, knob=0, value=0.8)
+    check("ids" in press("player adds", to=osc), "the player turns a knob, and plugs a module of their own in")
+    ask("take_back")
+    after = now()
+    check(after["modules"][tone]["knobs"]["Cutoff frequency"] == 0.8, "the knob the player turned stays")
+    check(after["modules"][tone]["knobs"]["Resonance"] == 0.0 and after["modules"]["#2"]["knobs"]["Frequency"] == 7, "the others go back")
+    check(after["modules"]["#5"]["state"]["gates"] == start["modules"]["#5"]["state"]["gates"], "so do the inner settings")
+    check("#3" in after["modules"] and all(c in after["cables"] for c in start["cables"]), "the module is back, with its cable")
+    ask("take_back")
+    check(len(now()["modules"]) == len(start["modules"]) + 1, "taking back the voice too leaves the module the player added")
+    press("undo")
+    check(now() == after, "taking back can itself be undone")
+    check(code(ask("take_back")) == "empty", "then there is nothing left to take back")
+
+    print("\n-- tidy --")
+    answer = ask("apply", title="tidy up", tidy=["all"])
+    tidy = now()
+    spots = sorted((m["row"], m["hp"], m["wide"]) for m in tidy["modules"].values())
+    check(answer.get("state") == "done" and all(a[0] != b[0] or a[1] + a[2] <= b[1] + 0.01 for a, b in zip(spots, spots[1:])), "nothing overlaps:", answer.get("did", answer))
+    check((tidy["modules"]["#4"]["hp"], tidy["modules"]["#4"]["row"]) == (60, 0), "what is hands off has not moved")
+    check(tidy["cables"] == after["cables"], "the cables are as they were")
+    ask("take_back")
+    places = lambda p: {k: (m["row"], m["hp"]) for k, m in p["modules"].items()}
+    check(places(now()) == places(after), "taking back puts everything where it was")
+
+    print("\n-- the player decides --")
+    press("mode", value=1)
+    before = now()
+    plan = ask("apply", **VOICE)
+    check(plan.get("state") == "waiting" and now() == before, "on Suggest nothing happens yet:", plan.get("would_do", plan))
+    check(ask("look")["plan_waiting"]["title"] == "a soft voice", "the plan is on the panel")
+    answers = []
+    waiting = threading.Thread(target=lambda: answers.append(ask("decision", plan=plan["plan"], seconds=20)))
+    waiting.start()
+    time.sleep(0.7)
+    check(not answers, "an agent can wait for the answer")
+    press("yes")
+    waiting.join(5)
+    check(answers and answers[0]["state"] == "accepted" and len(answers[0]["ids"]) == 7 and len(now()["modules"]) == len(before["modules"]) + 7,
+          "YES does it, and the agent learns the ids")
+    press("back")
+    check(now() == before, "TAKE BACK on the panel undoes it")
+    plan = ask("apply", **VOICE)
+    press("no")
+    check(ask("decision", plan=plan["plan"])["state"] == "declined" and now() == before, "NO leaves everything alone")
+    first, second = ask("apply", **VOICE), ask("apply", **dict(VOICE, title="another"))
+    check(ask("decision", plan=first["plan"])["state"] == "replaced" and ask("decision", plan=second["plan"])["state"] == "waiting", "a newer plan takes the place of an older")
+    press("mode", value=0)
+    check(code(ask("apply", **VOICE)) == "only-listening" and code(ask("take_back")) == "only-listening" and ask("look")["mode"] == "listen", "on Listen it only looks")
+    check(ask("decision", plan=second["plan"])["state"] == "declined", "and a question that was open is closed")
+
+    print("\n-- many at once --")
+    results = []
+    many = [threading.Thread(target=lambda: results.append(ask("look").get("mode"))) for _ in range(12)]
+    [t.start() for t in many], [t.join() for t in many]
+    check(results == ["listen"] * 12, "twelve askers are all answered")
+    times.sort()
+    print(f"answers: usually {1000 * times[len(times) // 2]:.0f} ms, nine in ten within {1000 * times[9 * len(times) // 10]:.0f} ms")
+    press("quit")
+    check(rack.wait(15) == 0, "Rack closes cleanly")
+finally:
+    if rack.poll() is None:
+        rack.kill()
+        print("Rack had to be stopped")
+print("\nAll is well." if not failures else f"\n{failures} failed.")
+sys.exit(bool(failures))

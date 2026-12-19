@@ -48,6 +48,7 @@ Only the Windows plugin has been tried in Rack so far.
 | `sh tests/run.sh` | g++ | The sound: how far it strays, TOUCH, BLOOM, MIX, LEVEL, and what it costs |
 | `sh tests/run.sh ../junk-synth` | the source of Junk Synth too | The same, and that it sounds like the original, sample for sample |
 | `sh tests/run_module.sh` | Git Bash, WSL and Rack on Windows, after a build | The finished plugin: every CV input, 16 voices, sample rates, and that each preset is as loud as what goes in |
+| `sh tests/run_el13.sh <temporary folder>` | Git Bash, WSL and Rack on Windows, with your own Rack closed | EL13 in a silent Rack of its own: building, undoing, taking back, refusing, and who may ask |
 | `sh scripts/check_linux.sh` | g++ and the SDK | That the sources compile for Linux |
 
 For a picture of the panel, close Rack and run it with `-t 2`: it saves one of every module in `screenshots`, in its user folder.

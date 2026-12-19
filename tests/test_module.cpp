@@ -187,7 +187,7 @@ int main(int argc, char** argv)
     auto init = reinterpret_cast<void (*)(plugin::Plugin*)>(reinterpret_cast<void*>(GetProcAddress(dll, "init")));
     plugin::Plugin plugin;
     init(&plugin);
-    check(plugin.models.size() == 1 && plugin.models.front()->slug == "Vagary", "the plugin has the module Vagary");
+    check(!plugin.models.empty() && plugin.models.front()->slug == "Vagary", "the plugin has the module Vagary");
     plugin::Model* model = plugin.models.front();
 
     if (argc == 1)

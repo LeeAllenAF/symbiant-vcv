@@ -23,7 +23,7 @@
     {
       "slug": "EL13",
       "name": "EL13",
-      "description": "Prototype: a bandmate that lives in the patch",
+      "description": "A bandmate that lives in the patch: lets an AI on this computer, such as Claude, look at it, suggest and build, while you stay in charge",
       "tags": ["Utility", "External"]
     }
   ]

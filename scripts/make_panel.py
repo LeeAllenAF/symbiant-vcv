@@ -1,9 +1,9 @@
-"""Draws res/Vagary.svg. Rack shows no text in an SVG, so every letter becomes a shape.
+"""Draws res/Vagary.svg and res/EL13.svg. Rack shows no text in an SVG, so every letter becomes a shape.
 
     python scripts/make_panel.py [font.ttf]
 
 The letters are Nunito Bold (SIL Open Font License), which comes with Rack.
-Where the knobs and sockets go is in src/VagaryModule.cpp too: change both.
+Where the knobs and sockets go is in src/*Module.cpp too: change both.
 """
 import math
 import struct
@@ -189,12 +189,39 @@ out.append(rect(31.0, 98.0, 27.0, 18.0, WELL, BRASS))
 for name, x in zip(("IN L", "IN R", "OUT L", "OUT R"), COLUMNS):
     out.append(text(name, x, 103.0, 2.9, TEXT, 0.05))
 
-# The logo exactly as it was drawn, only smaller: 1320 by 430 in its own file
-logo = (ROOT / "art" / "symbiant-horizontal-primary.svg").read_text(encoding="utf-8")
-logo = logo[logo.index("</title>") + len("</title>"):logo.rindex("</svg>")]
-size = 37.0 / 1320
-out.append(f'<g transform="translate({WIDTH / 2 - 18.5:.3f} {122.3 - 215 * size:.3f}) scale({size:.6f})">{logo}</g>')
-out.append("</svg>")
-target = ROOT / "res" / "Vagary.svg"
-target.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
-print(target, target.stat().st_size, "bytes")
+
+def logo():
+    """The logo exactly as it was drawn, only smaller: 1320 by 430 in its own file."""
+    drawn = (ROOT / "art" / "symbiant-horizontal-primary.svg").read_text(encoding="utf-8")
+    drawn = drawn[drawn.index("</title>") + len("</title>"):drawn.rindex("</svg>")]
+    size = 37.0 / 1320
+    return f'<g transform="translate({WIDTH / 2 - 18.5:.3f} {122.3 - 215 * size:.3f}) scale({size:.6f})">{drawn}</g>'
+
+
+def save(name, parts):
+    target = ROOT / "res" / name
+    target.write_text("\n".join(parts + ["</svg>"]) + "\n", encoding="utf-8", newline="\n")
+    print(target, target.stat().st_size, "bytes")
+
+
+save("Vagary.svg", out + [logo()])
+
+# EL13 wears the colours of the Symbiant project: obsidian, ivory, ultraviolet and signal blue.
+OBSIDIAN, GLASS, IVORY, VIOLET, BLUE, DIM = "#0d0d15", "#040409", "#f4f2ed", "#8547f5", "#36d9ff", "#4a4660"
+MIDDLE = WIDTH / 2
+
+
+def ribbon(y, size, shift, colour, width):
+    return f'<path d="{stray(3, WIDTH - 3, y, size, shift)}" stroke="{colour}" stroke-width="{width}" fill="none" stroke-linecap="round"/>'
+
+
+el13 = [out[0], rect(0, 0, WIDTH, HEIGHT, OBSIDIAN, round_=0),
+        f'<rect x="0.15" y="0.15" width="{WIDTH - 0.3}" height="{HEIGHT - 0.3}" fill="none" stroke="{DIM}" stroke-width="0.3"/>',
+        text("EL13", MIDDLE, 12.4, 9.5, IVORY, 1.8),
+        rect(4.0, 18.0, 52.96, 33.0, GLASS, VIOLET),
+        # the two who play, light beside light
+        ribbon(56.0, 1.5, 0.4, VIOLET, 0.5), ribbon(56.0, 1.5, 1.7, BLUE, 0.35), ribbon(56.0, 1.2, 3.1, IVORY, 0.2)]
+for name, x in (("LISTEN", 13.0), ("SUGGEST", MIDDLE), ("BUILD", 47.96)):
+    el13.append(text(name, x, 71.6, 2.9, IVORY, 0.05))
+el13 += [text("YES", 17.0, 91.2, 3.3, IVORY, 0.1), text("NO", 43.96, 91.2, 3.3, IVORY, 0.1), text("TAKE BACK", MIDDLE, 110.2, 3.0, IVORY, 0.1)]
+save("EL13.svg", el13 + [logo()])
