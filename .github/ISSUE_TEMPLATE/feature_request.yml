@@ -1,0 +1,26 @@
+name: An idea
+description: Something you would like to play, hear or do, or a preset to share
+labels: [enhancement]
+body:
+  - type: textarea
+    id: moment
+    attributes:
+      label: The moment
+      description: What are you making when you miss it?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: What you would do, and what you would hear. Words are enough.
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Would you build it?
+      options:
+        - No, just the idea
+        - Yes, with some help
+        - Yes, I have started

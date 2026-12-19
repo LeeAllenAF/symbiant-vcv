@@ -95,6 +95,8 @@ Vagary is not in the VCV Library yet. Until it is, build it yourself: [DEVELOPIN
 [Open an issue](https://github.com/LeeAllenAF/symbiant-vcv/issues). Say which version of Rack you have and on what system, and if you can,
 add a small patch that shows it.
 
+**Want to help?** [CONTRIBUTING.md](CONTRIBUTING.md) says how. Report a security problem privately, as [SECURITY.md](SECURITY.md) says.
+
 ## Licence
 
 Free and open source, under the [AGPL-3.0](LICENSE). The letters on the panel are drawn from Nunito, under the SIL Open Font License.

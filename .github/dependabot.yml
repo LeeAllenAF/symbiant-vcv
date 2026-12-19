@@ -1,0 +1,7 @@
+# The build names its tools by exact commit. This proposes newer ones, so that they do not grow old.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

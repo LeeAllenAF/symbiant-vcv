@@ -1,0 +1,48 @@
+name: Something is wrong
+description: A sound, a knob, a crash or a build that does not do what it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you heard or saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: The steps from an empty patch. A small patch that shows it helps a lot (zip the .vcv file to attach it).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the plugin
+      description: Right-click the module, Info.
+    validations:
+      required: true
+  - type: input
+    id: rack
+    attributes:
+      label: Version of Rack, and whether Free or Pro
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows
+        - macOS, Apple silicon
+        - macOS, Intel
+        - Linux
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The log
+      description: For a crash, the last lines of log.txt in Rack's user folder (Help, Open user folder). Look it over first, as it can hold your name in folder names.
+      render: text
