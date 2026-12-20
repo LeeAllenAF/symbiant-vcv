@@ -1,0 +1,1 @@
+Copied from CygnusX2 at 3c4d49a by scripts/copy_guide.py. Change the pages there.

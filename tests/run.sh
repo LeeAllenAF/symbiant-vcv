@@ -13,3 +13,6 @@ else
     $CXX $FLAGS -std=c++11 tests/test_vagary.cpp build/port.o -o build/test_vagary
 fi
 ./build/test_vagary
+
+$CXX $FLAGS -std=c++11 -pthread tests/test_ears.cpp src/el13/Ears.cpp -o build/test_ears
+./build/test_ears

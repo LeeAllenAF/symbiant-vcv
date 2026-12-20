@@ -20,8 +20,12 @@ public:
     json_t* findModules(json_t* arguments) const;
     json_t* describe(json_t* arguments) const;
 
-    // Checks a whole request and says what it would do, in a few words. Changes nothing.
-    std::string check(json_t* request) const;
+    struct Outline
+    {
+        std::string summary, names; // "2 new modules, 3 cables", "VCO, VCF"
+    };
+    // Checks a whole request and says what it would do. Changes nothing.
+    Outline check(json_t* request) const;
     // Checks it again, and then does all of it, as one step of Rack's undo. Gives the ids of the new modules.
     json_t* apply(json_t* request);
     // Undoes the last thing apply did, but not what the player has changed since. Gives its title.

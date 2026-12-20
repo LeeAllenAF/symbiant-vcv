@@ -1,7 +1,10 @@
 // EL13: the panel, and who may do what. See docs/el13.md.
 #include "plugin.hpp"
 
+#include "el13/Controls.h"
+#include "el13/Guide.h"
 #include "el13/Hands.h"
+#include "el13/Listen.h"
 #include "el13/Mcp.h"
 #include "el13/Names.h"
 
@@ -13,7 +16,7 @@ namespace {
 
 enum Mode { LISTEN, SUGGEST, BUILD };
 enum ParamId { MODE_PARAM, YES_PARAM, NO_PARAM, BACK_PARAM, NUM_PARAMS };
-enum LightId { YES_LIGHT, NO_LIGHT, BACK_LIGHT, NUM_LIGHTS };
+enum InputId { LEFT_INPUT, RIGHT_INPUT, NUM_INPUTS };
 
 const int kPort = 5813;
 
@@ -23,23 +26,36 @@ int portToUse() // a trial uses another, beside the player's own Rack
     return wanted ? std::atoi(wanted) : kPort;
 }
 
-const NVGcolor kIvory = nvgRGB(0xf4, 0xf2, 0xed), kQuiet = nvgRGB(0x8a, 0x86, 0x9c), kViolet = nvgRGB(0xa8, 0x7c, 0xff), kBlue = nvgRGB(0x36, 0xd9, 0xff);
-
 } // namespace
 
 struct El13Module : Module
 {
     std::set<int64_t> handsOff;
     bool isOpen = true; // whether it answers agents
+    el13::Memory memory;
+    std::atomic<bool> isPlugged { false };
 
     El13Module()
     {
-        config(NUM_PARAMS, 0, 0, NUM_LIGHTS);
+        config(NUM_PARAMS, NUM_INPUTS, 0, 0);
         configSwitch(MODE_PARAM, 0.0f, 2.0f, 1.0f, "Mode", { "Listen: it only looks", "Suggest: it asks first", "Build: it goes ahead" });
         configButton(YES_PARAM, "Yes, do it");
         configButton(NO_PARAM, "No");
         configButton(BACK_PARAM, "Take back its last piece of work");
         getParamQuantity(MODE_PARAM)->randomizeEnabled = false;
+        configInput(LEFT_INPUT, "Ears, left / mono");
+        configInput(RIGHT_INPUT, "Ears, right")->description = "Left, when nothing is plugged in";
+    }
+
+    // Rack makes no sound while it calls this, so the memory may be made anew.
+    void onSampleRateChange(const SampleRateChangeEvent& e) override { memory.prepare(e.sampleRate); }
+
+    void process(const ProcessArgs&) override
+    {
+        const bool hasRight = inputs[RIGHT_INPUT].isConnected();
+        const float left = 0.1f * inputs[LEFT_INPUT].getVoltageSum(), right = hasRight ? 0.1f * inputs[RIGHT_INPUT].getVoltageSum() : left;
+        memory.hear(std::isfinite(left) ? left : 0.0f, std::isfinite(right) ? right : 0.0f);
+        isPlugged = hasRight || inputs[LEFT_INPUT].isConnected();
     }
 
     json_t* dataToJson() override
@@ -62,61 +78,23 @@ struct El13Module : Module
     }
 };
 
-// A few lines of light on black glass: the mode, who is here, and what is going on. In the browser it shows an example.
-struct El13Display : widget::Widget
-{
-    std::string mode = "SUGGEST", who = "waiting for an agent", title = "\"a soft pad\"", about = "4 new modules, 5 cables", ask = "YES or NO?";
-
-    void write(const DrawArgs& args, float y, std::string s, float size, NVGcolor colour)
-    {
-        const float room = box.size.x - 14.0f;
-        nvgFontSize(args.vg, size);
-        nvgFillColor(args.vg, colour);
-        if (nvgTextBounds(args.vg, 0, 0, s.c_str(), nullptr, nullptr) > room) // as much as fits
-        {
-            do
-            {
-                while (s.size() > 1 && (s.back() & 0xC0) == 0x80) // a whole letter, however many bytes it has
-                    s.pop_back();
-                s.pop_back();
-            } while (!s.empty() && nvgTextBounds(args.vg, 0, 0, (s + "..").c_str(), nullptr, nullptr) > room);
-            s += "..";
-        }
-        nvgText(args.vg, 7.0f, y, s.c_str(), nullptr);
-    }
-
-    void drawLayer(const DrawArgs& args, int layer) override
-    {
-        if (layer == 1)
-            if (std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf")))
-            {
-                nvgSave(args.vg);
-                nvgFontFaceId(args.vg, font->handle);
-                nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-                write(args, 16.0f, mode, 12.0f, kBlue);
-                write(args, 30.0f, who, 10.5f, kQuiet);
-                write(args, 52.0f, title, 13.0f, kIvory);
-                write(args, 67.0f, about, 10.5f, title.empty() ? kQuiet : kIvory);
-                write(args, 88.0f, ask, 12.0f, kViolet);
-                nvgRestore(args.vg);
-            }
-        Widget::drawLayer(args, layer);
-    }
-};
-
 struct El13Widget : ModuleWidget
 {
     struct Suggestion // a plan that the player has been asked about
     {
         int number;
         el13::Json request;
-        std::string title, about;
+        std::string title;
+        el13::Hands::Outline outline;
     };
 
-    El13Display* display;
+    el13::Display* display;
+    el13::Key *yesKey, *noKey, *backKey;
     el13::Desk desk;
     el13::Server server;
     el13::Hands hands;
+    el13::Listener listener;
+    std::atomic<bool> isEnding { false };
     std::unique_ptr<Suggestion> asked;
     std::map<int, el13::Json> decided; // what became of each plan
     int lastNumber = 0;
@@ -134,17 +112,34 @@ struct El13Widget : ModuleWidget
                 addChild(createWidget<ScrewBlack>(Vec(x, y)));
 
         // In mm, as scripts/make_panel.py draws them.
-        display = createWidget<El13Display>(mm2px(Vec(4.0f, 18.0f)));
-        display->box.size = mm2px(Vec(52.96f, 33.0f));
+        display = createWidget<el13::Display>(mm2px(Vec(4.0f, 17.0f)));
+        display->box.size = mm2px(Vec(52.96f, 30.0f));
         addChild(display);
-        addParam(createParamCentered<CKSSThreeHorizontal>(mm2px(Vec(30.48f, 64.0f)), module, MODE_PARAM));
-        addParam(createLightParamCentered<VCVLightBezel<BlueLight>>(mm2px(Vec(17.0f, 82.0f)), module, YES_PARAM, YES_LIGHT));
-        addParam(createLightParamCentered<VCVLightBezel<BlueLight>>(mm2px(Vec(43.96f, 82.0f)), module, NO_PARAM, NO_LIGHT));
-        addParam(createLightParamCentered<VCVLightBezel<BlueLight>>(mm2px(Vec(30.48f, 101.0f)), module, BACK_PARAM, BACK_LIGHT));
+        auto* mode = createParam<el13::Choice>(mm2px(Vec(4.0f, 55.5f)), module, MODE_PARAM);
+        mode->box.size = mm2px(Vec(52.96f, 8.0f));
+        mode->words = { "LISTEN", "SUGGEST", "BUILD" };
+        addParam(mode);
+        const auto key = [=](int param, const char* word, Vec at, Vec size, NVGcolor glow, float letters) {
+            auto* k = createParam<el13::Key>(mm2px(at), module, param);
+            k->box.size = mm2px(size);
+            k->word = word;
+            k->glow = glow;
+            k->size = letters;
+            addParam(k);
+            return k;
+        };
+        yesKey = key(YES_PARAM, "YES", Vec(4.0f, 67.5f), Vec(32.0f, 13.0f), el13::kViolet, 20.0f);
+        noKey = key(NO_PARAM, "NO", Vec(38.96f, 67.5f), Vec(18.0f, 13.0f), el13::kIvory, 14.0f);
+        noKey->isFilled = false;
+        backKey = key(BACK_PARAM, "TAKE BACK", Vec(4.0f, 84.0f), Vec(52.96f, 7.0f), el13::kEdge, 10.5f);
+        backKey->isFilled = false;
+        addInput(createInputCentered<PJ301MPort>(mm2px(Vec(37.48f, 104.0f)), module, LEFT_INPUT));
+        addInput(createInputCentered<PJ301MPort>(mm2px(Vec(50.48f, 104.0f)), module, RIGHT_INPUT));
     }
 
     ~El13Widget() override
     {
+        isEnding = true;
         desk.close(); // lets go of who waits, before the connections are closed
         server.stop();
     }
@@ -162,6 +157,15 @@ struct El13Widget : ModuleWidget
             return onDesk([=] { return hands.findModules(arguments); });
         if (name == "describe_module")
             return onDesk([=] { return hands.describe(arguments); });
+        if (name == "guide")
+            return el13::guide(arguments, asset::plugin(pluginInstance, "guide"));
+        if (name == "listen")
+        {
+            onDesk([] { return json_null(); }); // the display says who is here
+            if (!mine()->isPlugged)
+                throw el13::Refused { "not-plugged", "", "nothing is plugged into EL13's inputs, so it hears nothing. apply can plug the mix in: to " + el13::idText(module->id) + ".Ears, left / mono and .Ears, right" };
+            return listener.listen(arguments, mine()->memory, [this] { return isEnding.load(); });
+        }
         if (name == "apply")
             return onDesk([=] { return suggestOrDo(arguments); });
         if (name == "take_back")
@@ -188,7 +192,7 @@ struct El13Widget : ModuleWidget
         if (name == "press")
             return onDesk([=] { return press(arguments); });
 #endif
-        throw el13::Refused { "no-tool", "", "There is no tool " + name + ". There is: look, find_modules, describe_module, apply, decision, take_back" };
+        throw el13::Refused { "no-tool", "", "There is no tool " + name + ". There is: look, find_modules, describe_module, apply, listen, guide, decision, take_back" };
     }
 
     el13::Json onDesk(el13::Desk::Work work)
@@ -226,11 +230,12 @@ struct El13Widget : ModuleWidget
             said = "did \"" + hands.lastTitle() + "\"";
             return j;
         }
-        const std::string about = hands.check(request), title = json_string_value(json_object_get(request, "title"));
+        const el13::Hands::Outline outline = hands.check(request);
+        const std::string title = json_string_value(json_object_get(request, "title"));
         if (asked)
             decide("replaced");
-        asked.reset(new Suggestion { ++lastNumber, el13::Json(json_deep_copy(request)), title, about });
-        return json_pack("{s:s,s:i,s:s,s:s}", "state", "waiting", "plan", lastNumber, "would_do", about.c_str(), "note",
+        asked.reset(new Suggestion { ++lastNumber, el13::Json(json_deep_copy(request)), title, outline });
+        return json_pack("{s:s,s:i,s:s,s:s}", "state", "waiting", "plan", lastNumber, "would_do", outline.summary.c_str(), "note",
                          "The person sees this on the panel and answers with YES or NO. Call decision to learn which.");
     }
 
@@ -373,18 +378,16 @@ struct El13Widget : ModuleWidget
 
     void show()
     {
-        static const char* const names[] = { "LISTEN", "SUGGEST", "BUILD" };
         const bool isHere = system::getTime() - lastHeard < 30.0;
-        display->mode = names[mode()];
         display->who = !mine()->isOpen ? "closed to agents" : isTaken ? "port " + std::to_string(portToUse()) + " is taken"
                      : isHere          ? (client.empty() ? "an agent" : client) + " is here"
                                        : "waiting for an agent";
         display->title = asked ? "\"" + asked->title + "\"" : "";
-        display->about = asked ? asked->about : said;
+        display->about = asked ? asked->outline.summary : said;
+        display->names = asked ? asked->outline.names : "";
         display->ask = asked ? "YES or NO?" : "";
-        module->lights[YES_LIGHT].setBrightness(asked ? 1.0f : 0.0f);
-        module->lights[NO_LIGHT].setBrightness(asked ? 1.0f : 0.0f);
-        module->lights[BACK_LIGHT].setBrightness(hands.lastTitle().empty() ? 0.0f : 0.35f);
+        yesKey->isLit = noKey->isLit = asked != nullptr;
+        backKey->isLit = !hands.lastTitle().empty();
     }
 
     void appendContextMenu(ui::Menu* menu) override

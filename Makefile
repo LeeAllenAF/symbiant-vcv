@@ -4,7 +4,7 @@ RACK_DIR ?= tools/Rack-SDK
 SOURCES += $(wildcard src/*.cpp) $(wildcard src/dsp/*.cpp) $(wildcard src/el13/*.cpp)
 
 DISTRIBUTABLES += res
-DISTRIBUTABLES += presets
+DISTRIBUTABLES += presets guide
 DISTRIBUTABLES += LICENSE README.md CHANGELOG.md
 
 include $(RACK_DIR)/plugin.mk

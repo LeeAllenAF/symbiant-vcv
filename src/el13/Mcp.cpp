@@ -9,10 +9,10 @@ const char* const kInstructions =
     "person has selected (which is what they mean by \"this\"), and the mode. Modules in the patch are written #id; a socket is "
     "#id.Name. Put a whole idea into one apply: it is checked first, then all of it happens or nothing, as one step of Rack's undo. "
     "In the mode suggest, apply only shows your plan: the person accepts or declines it on the panel, and decision waits for that. Only "
-    "they can change the mode. Offer small pieces and say what you did; never replace their work unasked, and never claim that it sounds "
-    "good: you cannot hear, and their ears decide. Useful to know: 1 V is an octave; audio is about +-5 V; a trigger of 1 ms hardly opens "
-    "an envelope, so put a gate module between; most sequencers move on at the first clock after a reset, so what sounds first belongs "
-    "in step 2; cables with several channels are polyphonic and need a Sum before an audio output.";
+    "they can change the mode. listen measures what is plugged into EL13's two inputs, also what has just passed; plug their mix in with "
+    "apply if nothing is. guide has pages on patching in Rack and on music: read its page rack/working-together before you suggest "
+    "anything, and rack/patching before you build. Offer small pieces and say what you did; never replace their work unasked, and never "
+    "claim that it sounds good: you measure, and their ears decide.";
 
 const char* const kTools = R"JSON([
 {"name": "look", "title": "Look at the patch",
@@ -53,6 +53,18 @@ const char* const kTools = R"JSON([
    "bypass": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["module", "on"], "properties": {"module": {"type": "string"}, "on": {"type": "boolean"}}}},
    "tidy": {"type": "array", "description": "Modules in the patch to put in the order of the signal, or [\"all\"]. Expanders stay beside what they expand", "items": {"type": "string"}}}},
  "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}},
+{"name": "listen", "title": "Listen",
+ "description": "Measures the sound at EL13's inputs: loudness, peaks, constant voltage, eight bands, brightness, width, the pitch of a single voice, and what stands out. Looks back over the last minute, or waits for new sound with next. keep remembers the result under a name; against says what has changed since one that was kept. Use whole bars: a bar of 4/4 is 240 / tempo seconds.",
+ "inputSchema": {"type": "object", "additionalProperties": false, "properties": {
+   "seconds": {"type": "number", "minimum": 0.05, "maximum": 60, "description": "How long a stretch. 8 unless said"},
+   "ago": {"type": "number", "minimum": 0, "maximum": 60, "description": "How many seconds ago it ended. 0 unless said"},
+   "next": {"type": "boolean", "description": "Wait for the next seconds instead of looking back: after a change"},
+   "keep": {"type": "string", "description": "A name, such as before"}, "against": {"type": "string", "description": "The name of one that was kept"}}},
+ "annotations": {"readOnlyHint": true, "openWorldHint": false}},
+{"name": "guide", "title": "Read about patching and music",
+ "description": "Pages on working with the person, voltages, patching and listening in Rack, and on theory, writing, sound design, mixing, mastering, genres and performance. Without arguments: the list. With words: the pages that fit best. With page: that page.",
+ "inputSchema": {"type": "object", "additionalProperties": false, "properties": {"words": {"type": "string"}, "page": {"type": "string"}}},
+ "annotations": {"readOnlyHint": true, "openWorldHint": false}},
 {"name": "decision", "title": "Wait for the person",
  "description": "What became of a plan in the mode suggest: waiting, accepted (with the ids of the new modules), declined, replaced or failed. Waits up to the given seconds for the person.",
  "inputSchema": {"type": "object", "additionalProperties": false, "required": ["plan"], "properties": {

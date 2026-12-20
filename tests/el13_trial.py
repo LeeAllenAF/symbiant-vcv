@@ -128,7 +128,7 @@ try:
     check(hello["protocolVersion"] == "2025-06-18" and "look first" in hello["instructions"], "it greets the older kind")
     check(send("POST", "/mcp", json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}))[0] == 202, "a notification is accepted")
     tools = rpc("tools/list")[1]["result"]["tools"]
-    check([t["name"] for t in tools] == ["look", "find_modules", "describe_module", "apply", "decision", "take_back"], "six tools are listed")
+    check([t["name"] for t in tools] == ["look", "find_modules", "describe_module", "apply", "listen", "guide", "decision", "take_back"], "eight tools are listed")
     called = rpc("tools/call", {"name": "find_modules", "arguments": {"words": "worn tape chorus"}})[1]["result"]
     check(not called["isError"] and json.loads(called["content"][0]["text"])["modules"][0]["model"] == "Vagary", "a tool is called: the worn tape chorus it finds is Vagary")
     check(rpc("tools/call", {"name": "apply", "arguments": {"title": "x"}})[1]["result"]["isError"], "a refusal is an error the agent can read")
@@ -214,6 +214,29 @@ try:
     ask("take_back")
     places = lambda p: {k: (m["row"], m["hp"]) for k, m in p["modules"].items()}
     check(places(now()) == places(after), "taking back puts everything where it was")
+
+    print("\n-- ears --")
+    check(code(ask("listen")) == "not-plugged", "with nothing plugged in it says so")
+    check(ask("apply", title="my ears", cables=wires(("#2.Sine", "#1.Ears, left / mono", "audio"))).get("state") == "done", "its own ears may be plugged in")
+    heard = ask("listen", seconds=0.8, next=True, keep="before")
+    check(heard.get("pitch", {}).get("note") == "G4" and abs(heard["peak_db"][0] + 6) < 0.3 and heard["correlation"] == 1, "it hears the oscillator's G4 at 5 V:",
+          {k: heard.get(k) for k in ("pitch", "peak_db", "loudness_lufs")})
+    ask("apply", title="lower", set=[{"module": "#2", "knobs": {"Frequency": -24}}])
+    after = ask("listen", seconds=0.8, next=True, against="before")
+    check(after.get("pitch", {}).get("note") == "C2" and after["change"]["bands_db"]["bass"] > 40, "and what has changed:", after.get("change", after))
+    # In seconds of sound: the change is a little more than 0.8 s ago, and the G4 was listened to for 0.8 s before it.
+    looks = [ask("listen", seconds=0.4, ago=ago).get("pitch", {}).get("note") for ago in (1.2, 0.1)]
+    check(looks == ["G4", "C2"], "it can look back, to before the change and after it:", looks)
+    check(code(ask("listen", against="never")) == "no-such-name" and code(ask("listen", seconds=600)) == "out-of-range", "wrong questions are refused")
+
+    print("\n-- the guide --")
+    pages = ask("guide")["pages"]
+    check(len(pages) > 30 and pages[0]["page"] == "rack/working-together" and all(p["title"] and p["about"] for p in pages), f"{len(pages)} pages, with how to work together first")
+    check("rack/patching" in [p["page"] for p in ask("guide", words="trigger envelope gates")["pages"][:3]], "words find the page that helps")
+    check("syncopation" in ask("guide", page="music/writing/groove")["text"], "a page can be read")
+    check(code(ask("guide", page="../plugin")) == "no-such-page" and code(ask("guide", page="rack/../../LICENSE")) == "no-such-page", "and nothing that is not a page")
+    ask("take_back")
+    ask("take_back")
 
     print("\n-- the player decides --")
     press("mode", value=1)

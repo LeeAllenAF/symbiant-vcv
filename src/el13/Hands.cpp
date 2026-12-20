@@ -306,7 +306,7 @@ void Hands::read(Plan& plan, json_t* request) const
         w.kind = textIn(item, "kind");
         if (!colours().count(w.kind))
             throw Refused { "bad-request", where + ".kind", "one of audio, timing, pitch, control, send" };
-        if (!isNew(w.to))
+        if (!isNew(w.to) && w.to->id != self) // its own inputs are its ears
             mayTouch(APP->scene->rack->getModule(w.to->id), where + ".to"); // listening to what is hands off is fine, feeding it is not
         const std::string ifTaken = textIn(item, "if_taken");
         if (!ifTaken.empty() && ifTaken != "refuse" && ifTaken != "replace" && ifTaken != "add")
@@ -343,11 +343,14 @@ void Hands::read(Plan& plan, json_t* request) const
         throw Refused { "empty", "", "this would change nothing" };
 }
 
-std::string Hands::check(json_t* request) const
+Hands::Outline Hands::check(json_t* request) const
 {
     Plan plan;
     read(plan, request);
-    return plan.summary();
+    Outline o { plan.summary(), "" };
+    for (auto& n : plan.added)
+        o.names += (o.names.empty() ? "" : ", ") + n.module->model->name;
+    return o;
 }
 
 // Places modules in the order of the signal, from the left, in rows that are free. Expanders stay with what they expand.

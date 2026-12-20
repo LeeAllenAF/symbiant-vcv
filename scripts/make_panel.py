@@ -218,10 +218,10 @@ def ribbon(y, size, shift, colour, width):
 el13 = [out[0], rect(0, 0, WIDTH, HEIGHT, OBSIDIAN, round_=0),
         f'<rect x="0.15" y="0.15" width="{WIDTH - 0.3}" height="{HEIGHT - 0.3}" fill="none" stroke="{DIM}" stroke-width="0.3"/>',
         text("EL13", MIDDLE, 12.4, 9.5, IVORY, 1.8),
-        rect(4.0, 18.0, 52.96, 33.0, GLASS, VIOLET),
+        rect(4.0, 17.0, 52.96, 30.0, GLASS, VIOLET),
         # the two who play, light beside light
-        ribbon(56.0, 1.5, 0.4, VIOLET, 0.5), ribbon(56.0, 1.5, 1.7, BLUE, 0.35), ribbon(56.0, 1.2, 3.1, IVORY, 0.2)]
-for name, x in (("LISTEN", 13.0), ("SUGGEST", MIDDLE), ("BUILD", 47.96)):
-    el13.append(text(name, x, 71.6, 2.9, IVORY, 0.05))
-el13 += [text("YES", 17.0, 91.2, 3.3, IVORY, 0.1), text("NO", 43.96, 91.2, 3.3, IVORY, 0.1), text("TAKE BACK", MIDDLE, 110.2, 3.0, IVORY, 0.1)]
+        ribbon(51.3, 1.5, 0.4, VIOLET, 0.5), ribbon(51.3, 1.5, 1.7, BLUE, 0.35), ribbon(51.3, 1.2, 3.1, IVORY, 0.2),
+        # the switch and the keys light up by themselves: src/el13/Controls.h
+        rect(4.0, 95.0, 52.96, 17.0, OBSIDIAN, DIM),
+        text("EARS", 15.5, 105.6, 5.0, IVORY, 0.6), text("L", 30.3, 105.2, 3.3, IVORY), text("R", 44.0, 105.2, 3.3, IVORY)]
 save("EL13.svg", el13 + [logo()])
