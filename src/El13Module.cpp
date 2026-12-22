@@ -1,6 +1,7 @@
 // EL13: the panel, and who may do what. See docs/el13.md.
 #include "plugin.hpp"
 
+#include "el13/ChatPane.h"
 #include "el13/Controls.h"
 #include "el13/Guide.h"
 #include "el13/Hands.h"
@@ -32,6 +33,7 @@ struct El13Module : Module
 {
     std::set<int64_t> handsOff;
     bool isOpen = true; // whether it answers agents
+    int wide = 0;       // how many HP the talk takes, beside the panel, while a companion is known
     el13::Memory memory;
     std::atomic<bool> isPlugged { false };
 
@@ -63,13 +65,15 @@ struct El13Module : Module
         json_t* marked = json_array();
         for (const int64_t id : handsOff)
             json_array_append_new(marked, json_integer(id));
-        return json_pack("{s:b,s:o}", "open", isOpen ? 1 : 0, "handsOff", marked);
+        return json_pack("{s:b,s:o,s:i}", "open", isOpen ? 1 : 0, "handsOff", marked, "chat", wide);
     }
 
     void dataFromJson(json_t* root) override
     {
         if (json_t* open = json_object_get(root, "open"))
             isOpen = json_is_true(open);
+        const int chat = (int) json_integer_value(json_object_get(root, "chat"));
+        wide = chat < el13::kLeastChat ? 0 : std::min(chat, el13::kMostChat);
         handsOff.clear();
         std::size_t i;
         json_t* id;
@@ -90,7 +94,11 @@ struct El13Widget : ModuleWidget
 
     el13::Display* display;
     el13::Key *yesKey, *noKey, *backKey;
+    el13::ChatPane* pane;
+    el13::Grip* grip;
+    float panelWide = 0.0f;
     el13::Desk desk;
+    el13::Chat chat;
     el13::Server server;
     el13::Hands hands;
     el13::Listener listener;
@@ -135,12 +143,24 @@ struct El13Widget : ModuleWidget
         backKey->isFilled = false;
         addInput(createInputCentered<PJ301MPort>(mm2px(Vec(37.48f, 104.0f)), module, LEFT_INPUT));
         addInput(createInputCentered<PJ301MPort>(mm2px(Vec(50.48f, 104.0f)), module, RIGHT_INPUT));
+
+        panelWide = box.size.x;
+        pane = new el13::ChatPane;
+        pane->transcript->chat = &chat;
+        pane->say->send = [this](const std::string& text) { typed(text); };
+        addChild(pane);
+        grip = new el13::Grip;
+        grip->wide = [this] { return this->module ? mine()->wide : 0; };
+        grip->setWide = [this](int hp) { setWide(hp); };
+        addChild(grip);
+        place();
     }
 
     ~El13Widget() override
     {
         isEnding = true;
         desk.close(); // lets go of who waits, before the connections are closed
+        chat.close();
         server.stop();
     }
 
@@ -203,7 +223,81 @@ struct El13Widget : ModuleWidget
         });
     }
 
+    // For the companion that holds the talk with the AI: it asks what the player typed, and brings what EL13 says.
+    el13::Response talk(const el13::Request& request)
+    {
+        el13::Response r;
+        el13::Json body(json_loads(request.body.empty() ? "{}" : request.body.c_str(), 0, nullptr));
+        const bool isNext = request.path == "/chat/next";
+        if (request.method != "POST" || !json_is_object(body.get()) || (!isNext && request.path != "/chat/say"))
+        {
+            r.status = request.method != "POST" ? 405 : body ? 404 : 400;
+            r.body = "{\"error\": {\"code\": \"http\", \"message\": \"POST /chat/next or /chat/say, with a JSON object\"}}";
+            return r;
+        }
+        el13::Json all(json_object());
+        if (isNext)
+        {
+            json_t* after = json_object_get(body.get(), "after");
+            json_t* seconds = json_object_get(body.get(), "seconds");
+            json_t* messages = json_array();
+            for (const el13::Chat::Typed& t : chat.next(json_is_integer(after) ? (int) json_integer_value(after) : -1,
+                                                        seconds ? std::max(0.0, std::min(50.0, json_number_value(seconds))) : 25.0))
+            {
+                json_t* selected = json_array();
+                for (const std::string& s : t.selected)
+                    json_array_append_new(selected, json_string(s.c_str()));
+                json_array_append_new(messages, json_pack("{s:i,s:s,s:o}", "id", t.id, "text", t.text.c_str(), "selected", selected));
+            }
+            json_object_set_new(all.get(), "messages", messages);
+        }
+        else
+            chat.say(el13::textIn(body.get(), "text"), json_is_true(json_object_get(body.get(), "more")), el13::textIn(body.get(), "doing"));
+        char* raw = json_dumps(all.get(), JSON_COMPACT);
+        r.body = raw ? raw : "{}";
+        free(raw);
+        return r;
+    }
+
     // -- in Rack's window --
+
+    void typed(const std::string& text)
+    {
+        std::vector<std::string> selected;
+        for (ModuleWidget* mw : APP->scene->rack->getSelected())
+            if (mw != this && mw->module && mw->model)
+                selected.push_back(el13::idText(mw->module->id) + " " + mw->model->name);
+        chat.type(text, selected);
+    }
+
+    // Without a companion there is no one to talk to, so the talk and its grip are not shown until one has asked.
+    int shown() { return module && chat.wasHeard() ? mine()->wide : 0; }
+
+    // The talk stands to the right of the panel, as wide as the player has drawn it.
+    void place()
+    {
+        const int hp = shown();
+        grip->visible = module && chat.wasHeard();
+        box.size.x = panelWide + hp * RACK_GRID_WIDTH;
+        pane->visible = hp > 0;
+        pane->box = math::Rect(panelWide, 0.0f, hp * RACK_GRID_WIDTH, box.size.y);
+        pane->fit();
+        grip->box = math::Rect(box.size.x - 7.0f, RACK_GRID_WIDTH, 7.0f, box.size.y - 2 * RACK_GRID_WIDTH);
+    }
+
+    bool setWide(int hp) // false when there is no room
+    {
+        const int before = mine()->wide;
+        mine()->wide = hp;
+        place();
+        if (hp > before && !APP->scene->rack->requestModulePos(this, box.pos))
+        {
+            mine()->wide = before;
+            place();
+            return false;
+        }
+        return true;
+    }
 
     json_t* look(json_t* arguments)
     {
@@ -326,6 +420,37 @@ struct El13Widget : ModuleWidget
                                          "from", (el13::textIn(arguments, "to") + ".Sine").c_str(), "to", "s.Ch 2", "kind", "audio"));
             return player.apply(request.get());
         }
+        else if (button == "drafts") // into the field, without sending
+        {
+            pane->say->setText(el13::textIn(arguments, "text"));
+            APP->event->setSelectedWidget(pane->say);
+            NVGcontext* vg = APP->window->vg; // drawn here and thrown away: the trial's window may not be drawn at all
+            DrawArgs args;
+            args.vg = vg;
+            args.clipBox = pane->say->box.zeroPos();
+            nvgBeginFrame(vg, pane->say->box.size.x, pane->say->box.size.y, 1.0f);
+            pane->say->drawLayer(args, 1);
+            const int clicked = pane->say->getTextPosition(Vec(pane->say->box.size.x - 8.0f, pane->say->tall - 8.0f)); // the end of the last line shown
+            nvgCancelFrame(vg);
+            return json_pack("{s:i,s:i}", "top", pane->say->top, "clicked", clicked);
+        }
+        else if (button == "field")
+            return json_pack("{s:i,s:f,s:f,s:f}", "rows", (int) pane->say->rows.size(), "tall", pane->say->box.size.y, "talk", pane->transcript->box.size.y, "wide",
+                             box.size.x / RACK_GRID_WIDTH);
+        else if (button == "types")
+            typed(el13::textIn(arguments, "text"));
+        else if (button == "widen")
+        {
+            const bool fits = setWide((int) value);
+            return json_pack("{s:b,s:f}", "fits", fits ? 1 : 0, "wide", box.size.x / RACK_GRID_WIDTH);
+        }
+        else if (button == "chat")
+        {
+            json_t* lines = json_array();
+            for (const el13::Chat::Line& l : chat.lines())
+                json_array_append_new(lines, json_pack("{s:s,s:s,s:b}", "who", l.isPlayer ? "you" : "el13", "text", l.text.c_str(), "open", l.isOpen ? 1 : 0));
+            return json_pack("{s:o,s:s,s:s}", "lines", lines, "doing", chat.doing().c_str(), "status", talkNow().c_str());
+        }
         else if (button == "quit")
             APP->window->close();
         return json_object();
@@ -342,6 +467,8 @@ struct El13Widget : ModuleWidget
         isTaken = !server.start(portToUse(), [this](const el13::Request& request) {
             try
             {
+                if (request.path.compare(0, 6, "/chat/") == 0)
+                    return talk(request);
                 return el13::answer(request, [this](const std::string& name, json_t* arguments) { return run(name, arguments); },
                                     [this](const std::string& name) { onDesk([=] { client = name; return json_null(); }); });
             }
@@ -362,6 +489,16 @@ struct El13Widget : ModuleWidget
             return;
         hands.self = module->id;
         hands.handsOff = mine()->handsOff;
+        if (box.size.x != panelWide + shown() * RACK_GRID_WIDTH || grip->visible != chat.wasHeard()) // a companion has come, or an undo
+        {
+            const float before = box.size.x;
+            place();
+            if (box.size.x > before && !APP->scene->rack->requestModulePos(this, box.pos)) // something stands there by now
+            {
+                mine()->wide = 0;
+                place();
+            }
+        }
         openOrClose();
         desk.work();
         for (const int p : { YES_PARAM, NO_PARAM, BACK_PARAM })
@@ -376,6 +513,14 @@ struct El13Widget : ModuleWidget
         show();
     }
 
+    std::string talkNow() // what the talk is waiting for
+    {
+        const std::string doing = chat.doing();
+        return !chat.isHeard()  ? (chat.isWaiting() ? "no companion is running: start el13-vcv" : "no companion")
+             : !doing.empty()   ? doing
+             : chat.isWaiting() ? "thinking" : "";
+    }
+
     void show()
     {
         const bool isHere = system::getTime() - lastHeard < 30.0;
@@ -388,6 +533,7 @@ struct El13Widget : ModuleWidget
         display->ask = asked ? "YES or NO?" : "";
         yesKey->isLit = noKey->isLit = asked != nullptr;
         backKey->isLit = !hands.lastTitle().empty();
+        pane->status = talkNow();
     }
 
     void appendContextMenu(ui::Menu* menu) override
@@ -406,6 +552,8 @@ struct El13Widget : ModuleWidget
         }, isNone));
         menu->addChild(createMenuItem("Allow all again", "", [=] { m->handsOff.clear(); }, m->handsOff.empty()));
         menu->addChild(new ui::MenuSeparator);
+        if (chat.wasHeard())
+            menu->addChild(createMenuItem(m->wide ? "Put the talk away" : "Open the talk", "", [=] { setWide(m->wide ? 0 : el13::kUsualChat); }));
         menu->addChild(createBoolPtrMenuItem("Answer agents on this computer", "", &m->isOpen));
         const std::string command = "claude mcp add --transport http el13 http://127.0.0.1:" + std::to_string(portToUse()) + "/mcp";
         menu->addChild(createMenuItem("Copy the command that connects Claude Code", "", [=] { glfwSetClipboardString(APP->window->win, command.c_str()); }));

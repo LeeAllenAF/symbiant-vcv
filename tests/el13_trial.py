@@ -220,7 +220,7 @@ try:
     check(ask("apply", title="my ears", cables=wires(("#2.Sine", "#1.Ears, left / mono", "audio"))).get("state") == "done", "its own ears may be plugged in")
     heard = ask("listen", seconds=0.8, next=True, keep="before")
     check(heard.get("pitch", {}).get("note") == "G4" and abs(heard["peak_db"][0] + 6) < 0.3 and heard["correlation"] == 1, "it hears the oscillator's G4 at 5 V:",
-          {k: heard.get(k) for k in ("pitch", "peak_db", "loudness_lufs")})
+          {k: heard.get(k) for k in ("pitch", "peak_db", "loudness_lufs", "error")})
     ask("apply", title="lower", set=[{"module": "#2", "knobs": {"Frequency": -24}}])
     after = ask("listen", seconds=0.8, next=True, against="before")
     check(after.get("pitch", {}).get("note") == "C2" and after["change"]["bands_db"]["bass"] > 40, "and what has changed:", after.get("change", after))
@@ -263,6 +263,53 @@ try:
     press("mode", value=0)
     check(code(ask("apply", **VOICE)) == "only-listening" and code(ask("take_back")) == "only-listening" and ask("look")["mode"] == "listen", "on Listen it only looks")
     check(ask("decision", plan=second["plan"])["state"] == "declined", "and a question that was open is closed")
+
+    print("\n-- the talk --")
+
+    def chat(path, **body):
+        status, text = send("POST", "/chat/" + path, json.dumps(body))
+        return json.loads(text) if status == 200 else {"status": status}
+
+    talk = press("chat")
+    check(talk["lines"] == [] and talk["status"] == "no companion", "nothing is said yet, and no companion is there")
+    check(press("widen", value=8) == {"fits": True, "wide": 12}, "so the talk is not shown, whatever its width")
+    check(chat("next", seconds=0.2) == {"messages": []} and press("chat")["status"] == "", "a companion that asks is noticed, and gets nothing yet")
+    answers = []
+    waiting = threading.Thread(target=lambda: answers.append(chat("next", seconds=20)))
+    waiting.start()
+    time.sleep(0.5)
+    press("types", text="make this darker")
+    waiting.join(5)
+    got = answers[0]["messages"] if answers else []
+    check(len(got) == 1 and got[0]["text"] == "make this darker" and got[0]["selected"] == [], "what the player types reaches the companion that waits:", got)
+    check(chat("next", seconds=0.1)["messages"] == [] and chat("next", after=0, seconds=0.1)["messages"] == got, "once, unless it asks again from before")
+    check(press("chat")["status"] == "thinking", "the panel says that an answer is awaited")
+    chat("say", doing="looking", more=True)
+    check(press("chat")["status"] == "looking", "and what EL13 is busy with")
+    chat("say", text="I would ", more=True)
+    chat("say", text="lower the filter.", more=True)
+    check(press("chat")["lines"][-1] == {"who": "el13", "text": "I would lower the filter.", "open": True}, "its answer comes piece by piece")
+    chat("say")
+    talk = press("chat")
+    check([l["who"] for l in talk["lines"]] == ["you", "el13"] and not talk["lines"][-1]["open"] and talk["status"] == "", "and ends")
+    check(send("GET", "/chat/next")[0] == 405 and send("POST", "/chat/other", "{}")[0] == 404 and send("POST", "/chat/say", "{no")[0] == 400, "wrong requests are answered so")
+    check(send("POST", "/chat/say", "{}", {"Origin": "https://example.com"})[0] == 403, "and a web page is turned away here too")
+    time.sleep(0.2)
+    check(press("field")["wide"] == 20, "once a companion has asked, the panel makes room for the talk")
+    check(press("widen", value=24) == {"fits": False, "wide": 20}, "but not where another module stands")
+
+    def field(text):
+        drawn = press("drafts", text=text)
+        time.sleep(0.3)  # until the panel has made room
+        return dict(press("field"), **drawn)
+
+    empty, some, much = field(""), field("a break that stutters and skips, à la carte, " * 4), field("more and more words " * 200)
+    check(empty["rows"] == 1 and field("a few words more")["rows"] == 2 and some["rows"] > 3 and some["tall"] > empty["tall"], "the field grows with what is typed:", (empty, some))
+    check(much["rows"] > 8 and much["tall"] == empty["tall"] + 6 * 15 and much["tall"] + much["talk"] == empty["tall"] + empty["talk"],
+          "up to eight lines, and what was said makes room:", much)
+    check(much["top"] > 200 and much["clicked"] >= 3999 and empty["top"] == 0, "then it follows the caret, and a click finds its place in the text")
+    check(field("") == empty, "and shrinks again")
+    check(press("widen", value=0) == {"fits": True, "wide": 12}, "and puts it away again")
 
     print("\n-- many at once --")
     results = []

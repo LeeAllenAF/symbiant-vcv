@@ -19,12 +19,6 @@
       "description": "A pitch that never sits quite still: strays at random like worn tape, never repeats, and answers to how you play",
       "tags": ["Effect", "Chorus", "Random", "Polyphonic"],
       "keywords": "vibrato tape wow flutter lofi lo-fi warble detune drift pitch stereo"
-    },
-    {
-      "slug": "EL13",
-      "name": "EL13",
-      "description": "A bandmate that lives in the patch: lets an AI on this computer, such as Claude, look at it, suggest and build, while you stay in charge",
-      "tags": ["Utility", "External"]
     }
   ]
 }

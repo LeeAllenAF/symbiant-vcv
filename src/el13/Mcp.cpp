@@ -246,7 +246,7 @@ Response answer(const Request& request, const RunTool& run, const Greeted& greet
     if (request.method == "GET" && request.path == "/")
     {
         r.type = "text/plain; charset=utf-8";
-        r.body = std::string("EL13, in VCV Rack\n\nFor Claude Code: claude mcp add --transport http el13 http://127.0.0.1:<port>/mcp\nFor scripts: POST /tool/<name> with JSON\n\n")
+        r.body = std::string("EL13, in VCV Rack\n\nFor Claude Code: claude mcp add --transport http el13 http://127.0.0.1:<port>/mcp\nFor scripts: POST /tool/<name> with JSON\nFor the companion that holds the talk on the panel: POST /chat/next and /chat/say, see docs/el13.md\n\n")
                + kInstructions + "\n\n" + kTools + "\n";
         return r;
     }

@@ -16,7 +16,9 @@ How to build and test is in [DEVELOPING.md](DEVELOPING.md).
   anything new start as "it was before".
 - **The sound stays as it is**, unless the pull request is about changing it and says so.
 - **`process()` never allocates, locks, or touches a file or the network.**
-- **The plugin never goes online**, and keeps to itself: no telemetry, and nothing read or written outside Rack's own storage.
+- **The plugin never goes online**, and keeps to itself: no telemetry, and nothing read or written outside Rack's own storage. EL13,
+  which is not in the published plugin yet, answers programs on the same computer and nothing else, and never connects to anything
+  itself: [docs/el13.md](docs/el13.md#safety).
 - **No new dependencies and no finished binaries** in the repository without agreeing on them first.
 
 ## A pull request
